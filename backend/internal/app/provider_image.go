@@ -27,6 +27,11 @@ func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]
 	// Local Qwen implements the standard Images wire contract, including multipart
 	// edits. The generic plugin instead sends JSON references and a resolution tier.
 	localQwenImages := isLocalQwenImageConfig(input.Config)
+	nativeH3 := localQwenImages && input.Config.Model == "minimax-h3-image"
+	const h3OutputDir = "/mnt/customer-fs/shenxing/h3-image-io/results"
+	if nativeH3 && (len(input.ReferenceImages) > 8 || input.Mask != nil) {
+		return nil, errors.New("H3-Image 最多支持 8 张参考图，不支持蒙版")
+	}
 	if localQwenImages {
 		if taskID := resumedProviderRequestID(ctx); taskID != "" {
 			return pollQwenImageTask(ctx, input.Config, taskID, defaultQwenImagePollPolicy())
@@ -70,7 +75,9 @@ func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]
 		writeField(writer, "model", input.Config.Model)
 		writeField(writer, "prompt", withSystemPrompt(input.Config, input.Prompt))
 		writeField(writer, "n", "1")
-		if localQwenImages {
+		if nativeH3 {
+			writeField(writer, "output_dir", h3OutputDir)
+		} else if localQwenImages {
 			// Persist through the website resource store; clients need not reach the GPU host.
 			writeField(writer, "response_format", "b64_json")
 		} else if responseFormat := configuredImageResponseFormat(input.ImageCapability); responseFormat != "" {
@@ -110,7 +117,9 @@ func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]
 			"prompt": withSystemPrompt(input.Config, input.Prompt),
 			"n":      1,
 		}
-		if localQwenImages {
+		if nativeH3 {
+			body["output_dir"] = h3OutputDir
+		} else if localQwenImages {
 			body["response_format"] = "b64_json"
 		} else if responseFormat := configuredImageResponseFormat(input.ImageCapability); responseFormat != "" {
 			body["response_format"] = responseFormat

@@ -1,0 +1,67 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "gitee-h3-image",
+  "name": "MiniMax H3-Image（Gitee 云端）",
+  "version": "1.0.2",
+  "author": "影策",
+  "description": "无参考图时文生图，一至两张参考图时以文件直传 Gitee 编辑。结果由影策保存，不使用公网图床。",
+  "permissions": ["generation.run", "media.read"],
+  "configuration": {"fields": [{"name":"apiKey","type":"secret","label":"渠道 API Key","required":true}]},
+  "contributes": {"providers": [{
+    "id":"gitee-h3-image","label":"MiniMax H3-Image（Gitee 云端）",
+    "capabilities":["image"],"scopes":["admin.system-channel","creation","canvas"],
+    "baseUrl":"https://ai.gitee.com","auth":{"type":"bearer","field":"apiKey"},
+    "imageParameters":[
+      {"name":"size","label":"图片尺寸","type":"string","binding":"aspectRatio","encoding":"pixels","values":["1024x1024","2048x2048"],"default":"1024x1024"},
+      {"name":"imageResolution","label":"分辨率","type":"string","binding":"resolution","values":["1k","2k"],"default":"1k"},
+      {"name":"count","label":"生成数量","type":"integer","binding":"imageCount","min":1,"max":1,"step":1,"default":1}
+    ],
+    "parameters":[
+      {"name":"model","type":"string","mapping":"model","required":true},
+      {"name":"prompt","type":"string","mapping":"prompt","required":true},
+      {"name":"aspectRatio","type":"string","mapping":"size","values":["1024x1024","2048x2048"]},
+      {"name":"images","type":"media[]","mapping":"image","description":"可选一至两张参考图，由影策以文件提交给 Gitee，不公开托管。"}
+    ],
+    "validations":[
+      {"assert":{"$eq":[{"$ref":"request.model"},"minimax-h3-image"]},"message":"云端图片模型标识应为 minimax-h3-image"},
+      {"assert":{"$and":[{"$gt":[{"$len":{"$trim":{"$ref":"request.prompt"}}},0]},{"$lte":[{"$len":{"$ref":"request.prompt"}},2000]}]},"message":"请输入 1–2000 个字符的提示词"},
+      {"assert":{"$in":[{"$ref":"request.imageCount"},[0,1]]},"message":"Gitee H3-Image 每次生成 1 张图片"},
+      {"assert":{"$in":[{"$ref":"request.aspectRatio"},["","1:1","1024x1024","2048x2048"]]},"message":"请选择 1024×1024 或 2048×2048 方图"},
+      {"assert":{"$in":[{"$lower":{"$ref":"request.resolution"}},["","1k","2k"]]},"message":"云端图片档位只能为 1K 或 2K"},
+      {"assert":{"$and":[{"$or":[{"$ne":[{"$ref":"request.aspectRatio"},"1024x1024"]},{"$ne":[{"$lower":{"$ref":"request.resolution"}},"2k"]}]},{"$or":[{"$ne":[{"$ref":"request.aspectRatio"},"2048x2048"]},{"$ne":[{"$lower":{"$ref":"request.resolution"}},"1k"]}]}]},"message":"像素尺寸和分辨率档位不一致，请重新选择"},
+      {"assert":{"$lte":[{"$len":{"$ref":"request.images"}},2]},"message":"该云端模型最多接收两张参考图"},
+      {"assert":{"$or":[{"$eq":[{"$len":{"$ref":"request.images"}},0]},{"$gt":[{"$len":{"$trim":{"$ref":"request.images.0.value"}}},0]}]},"message":"参考图缺少可读取的内容，请重新选择或上传"},
+      {"assert":{"$or":[{"$lte":[{"$len":{"$ref":"request.images"}},1]},{"$gt":[{"$len":{"$trim":{"$ref":"request.images.1.value"}}},0]}]},"message":"第二张参考图缺少内容，请重新选择或上传"},
+      {"assert":{"$ne":[{"$ref":"request.images.1.role"},"mask"]},"message":"不支持蒙版编辑"},
+      {"assert":{"$ne":[{"$ref":"request.images.0.role"},"mask"]},"message":"尚未开放蒙版编辑，请只上传参考图"},
+      {"assert":{"$and":[{"$eq":[{"$len":{"$ref":"request.videos"}},0]},{"$eq":[{"$len":{"$ref":"request.audios"}},0]}]},"message":"图片模型不接受视频或音频"}
+    ],
+    "create":{
+      "method":"POST","path":"/v1/async/images/generations","contentType":"application/json",
+      "pathTemplate":{"$if":{"condition":{"$gt":[{"$len":{"$ref":"request.images"}},0]},"then":"/v1/async/images/edits","else":"/v1/async/images/generations"}},
+      "contentTypeTemplate":{"$if":{"condition":{"$gt":[{"$len":{"$ref":"request.images"}},0]},"then":"multipart/form-data","else":"application/json"}},
+      "body":{
+        "model":{"$ref":"request.model"},"prompt":{"$ref":"request.prompt"},
+        "size":{"$if":{"condition":{"$or":[{"$eq":[{"$ref":"request.aspectRatio"},"2048x2048"]},{"$eq":[{"$lower":{"$ref":"request.resolution"}},"2k"]}]},"then":"2048x2048","else":"1024x1024"}},
+        "negative_prompt":"","num_inference_steps":6,"seed":0
+      },
+      "files":[{"name":"image","source":{"$ref":"request.images.0"},"filename":{"$switch":{"cases":[
+        {"when":{"$eq":[{"$ref":"request.images.0.mimeType"},"image/png"]},"then":"reference.png"},
+        {"when":{"$in":[{"$ref":"request.images.0.mimeType"},["image/jpeg","image/jpg"]]},"then":"reference.jpg"},
+        {"when":{"$eq":[{"$ref":"request.images.0.mimeType"},"image/webp"]},"then":"reference.webp"}
+      ],"default":"reference"}}},{"name":"image","source":{"$ref":"request.images.1"},"filename":{"$switch":{"cases":[
+        {"when":{"$eq":[{"$ref":"request.images.1.mimeType"},"image/png"]},"then":"reference-2.png"},
+        {"when":{"$in":[{"$ref":"request.images.1.mimeType"},["image/jpeg","image/jpg"]]},"then":"reference-2.jpg"},
+        {"when":{"$eq":[{"$ref":"request.images.1.mimeType"},"image/webp"]},"then":"reference-2.webp"}
+      ],"default":"reference-2"}}}]
+    },
+    "poll":{"method":"GET","path":"/api/v1/task/{{taskId}}"},
+    "response":{
+      "taskId":{"$coalesce":[{"$ref":"response.task_id"},{"$ref":"taskId"}]},
+      "status":{"$if":{"condition":{"$and":[{"$eq":[{"$ref":"response.status"},"success"]},{"$eq":[{"$len":{"$trim":{"$ref":"response.output.file_url"}}},0]}]},"then":"failed","else":{"$ref":"response.status"}}},
+      "message":{"$if":{"condition":{"$and":[{"$eq":[{"$ref":"response.status"},"success"]},{"$eq":[{"$len":{"$trim":{"$ref":"response.output.file_url"}}},0]}]},"then":"Gitee 未返回可下载的图片链接","else":{"$coalesce":[{"$ref":"response.output.error.message"},{"$ref":"response.error.message"},{"$ref":"response.message"},{"$ref":"response.error"}]}}},
+      "images":{"$if":{"condition":{"$eq":[{"$ref":"response.status"},"success"]},"then":{"$ref":"response.output.file_url"},"else":null}},
+      "errorPaths":["output.error","error"],"resultEphemeral":true
+    }
+  }]}
+}

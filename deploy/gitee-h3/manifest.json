@@ -2,7 +2,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "gitee-h3-video",
   "name": "MiniMax-H3（Gitee）",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Local integration",
   "description": "Gitee/Moark T2VA、FL2VA 与 Ref2VA；素材经 Litterbox 公网中转 12 小时。",
   "permissions": ["generation.run", "media.read"],
@@ -15,8 +15,8 @@
     "parameters": [
       {"name":"model","type":"string","required":true,"mapping":"model"},
       {"name":"prompt","type":"string","required":true,"mapping":"prompt"},
-      {"name":"duration","type":"integer","values":["6"],"mapping":"duration_seconds"},
-      {"name":"aspectRatio","type":"string","values":["16:9"],"mapping":"aspect_ratio"},
+      {"name":"duration","type":"integer","values":["5","6","7","8","9","10","11","12","13","14","15"],"mapping":"duration_seconds"},
+      {"name":"aspectRatio","type":"string","values":["16:9","9:16"],"mapping":"aspect_ratio"},
       {"name":"images","type":"media[]","mapping":"cond_image"},
       {"name":"videos","type":"media[]","mapping":"cond_video"},
       {"name":"audios","type":"media[]","mapping":"cond_audio"}
@@ -27,8 +27,8 @@
       {"assert":{"$or":[{"$ne":[{"$ref":"request.operation"},"image_to_video"]},{"$and":[{"$eq":[{"$len":{"$ref":"request.images"}},2]},{"$eq":[{"$len":{"$ref":"request.videos"}},0]},{"$eq":[{"$len":{"$ref":"request.audios"}},0]},{"$eq":[{"$len":{"$filter":{"from":{"$ref":"request.images"},"as":"m","where":{"$eq":[{"$ref":"m.role"},"first_frame"]}}}},1]},{"$eq":[{"$len":{"$filter":{"from":{"$ref":"request.images"},"as":"m","where":{"$eq":[{"$ref":"m.role"},"last_frame"]}}}},1]}]}]},"message":"首尾帧模式必须恰好包含一张首帧和一张尾帧，不能混入视频或音频"},
       {"assert":{"$or":[{"$ne":[{"$ref":"request.operation"},"reference_to_video"]},{"$and":[{"$gt":[{"$len":{"$concatArrays":[{"$ref":"request.images"},{"$ref":"request.videos"},{"$ref":"request.audios"}]}},0]},{"$eq":[{"$len":{"$filter":{"from":{"$ref":"request.images"},"as":"m","where":{"$in":[{"$ref":"m.role"},["first_frame","last_frame"]]}}}},0]}]}]},"message":"参考生成至少需要一份素材，不能标记首尾帧"},
       {"assert":{"$eq":[{"$ref":"request.model"},"MiniMax-H3"]},"message":"仅支持 MiniMax-H3"},
-      {"assert":{"$eq":[{"$ref":"request.duration"},6]},"message":"当前 Gitee 验证配置仅开放 6 秒"},
-      {"assert":{"$eq":[{"$ref":"request.aspectRatio"},"16:9"]},"message":"当前 Gitee 验证配置仅开放 16:9"},
+      {"assert":{"$in":[{"$ref":"request.duration"},[5,6,7,8,9,10,11,12,13,14,15]]},"message":"视频时长请选择 5–15 秒的整数"},
+      {"assert":{"$in":[{"$ref":"request.aspectRatio"},["16:9","9:16"]]},"message":"画幅仅支持横屏 16:9 或竖屏 9:16"},
       {"assert":{"$lte":[{"$len":{"$ref":"request.images"}},9]},"message":"最多 9 张参考图"},
       {"assert":{"$lte":[{"$len":{"$ref":"request.videos"}},3]},"message":"最多 3 个参考视频"},
       {"assert":{"$lte":[{"$len":{"$ref":"request.audios"}},3]},"message":"最多 3 个参考音频"}

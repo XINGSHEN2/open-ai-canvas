@@ -48,6 +48,9 @@ paths:
                 seconds: {type: integer, minimum: 5, maximum: 15}
                 ratio: {type: string, enum: ['16:9', '9:16']}
                 resolution: {type: string, enum: ['480', '768']}
+                uguuUploadConsent:
+                  type: boolean
+                  description: 本次含图片时须由用户明确确认为 true，同意上传 Uguu 公网临时托管；无图片时可省略。
                 assets:
                   type: array
                   maxItems: 14

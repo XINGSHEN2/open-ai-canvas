@@ -7,6 +7,7 @@ unless-stopped policy can restart both. No installation/build happens at boot.
 import os
 import json
 import signal
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -71,6 +72,15 @@ if __name__ == "__main__":
             raise ValueError("Invalid runtime environment file")
         os.environ.update(values)
     app = Path(os.environ.get("CANVAS_APP_DIR", "/app"))
+    # Some vendor images expose ffmpeg alone even though ffprobe is alongside it.
+    if not shutil.which("ffprobe"):
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            media_bin = Path(ffmpeg).resolve().parent
+            if (media_bin / "ffprobe").is_file():
+                os.environ["PATH"] = str(media_bin) + os.pathsep + os.environ.get("PATH", "")
+    for dependency in ("ffmpeg", "ffprobe"):
+        subprocess.run([dependency, "-version"], check=True, timeout=10, stdout=subprocess.DEVNULL)
     runtime = Path(os.environ.get("CANVAS_RUNTIME_DIR", "/runtime"))
     raise SystemExit(supervise([
         ("backend", [os.environ.get("CANVAS_BACKEND_BINARY", str(runtime / "tools/canvas-backend"))], app / "backend"),

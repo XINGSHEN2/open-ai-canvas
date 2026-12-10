@@ -46,6 +46,7 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 	// 不把“已提交但结果未知”伪装成成功，也不把下载失败降级成空结果。
 	request := protocolRequestFromInput(input)
 	taskID := resumedProviderRequestID(ctx)
+	useStandby := false
 	var created protocol.CreateResult
 	if taskID == "" {
 		// 幂等键只存在于宿主请求元数据中，声明式插件可以把它映射到 Header，
@@ -59,7 +60,8 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 		if err != nil {
 			return nil, err
 		}
-		body, streamedResult, err := executeProtocolCreateRequest(withProviderRequestKind(ctx, "create"), input, spec)
+		body, streamedResult, standby, err := createWithGiteeStandby(withProviderRequestKind(ctx, "create"), input, spec, executeProtocolCreateRequest)
+		useStandby = standby
 		if err != nil {
 			return nil, err
 		}
@@ -92,6 +94,12 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 		if taskID == "" {
 			return nil, errors.New("声明式协议创建请求没有返回任务 ID")
 		}
+	} else {
+		var err error
+		useStandby, err = giteeTaskUsesStandby(ctx, input.Config)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return runVideoPollLoop(ctx, taskID, policy, func(ctx context.Context) (videoPollOutcome, error) {
@@ -99,7 +107,7 @@ func runProtocolAdapterTaskWithPolicy(ctx context.Context, input canvasGeneratio
 		if err != nil {
 			return videoPollOutcome{}, err
 		}
-		body, err := executeProtocolRequest(withProviderRequestKind(ctx, "poll"), input.Config, spec)
+		body, err := pollWithGiteeSlot(withProviderRequestKind(ctx, "poll"), input.Config, spec, useStandby)
 		if err != nil {
 			return videoPollOutcome{}, err
 		}
@@ -151,7 +159,11 @@ func queryProtocolAdapterVideoTask(ctx context.Context, input canvasGenerationIn
 	if err != nil {
 		return nil, "", err
 	}
-	body, err := executeProtocolRequest(withProviderRequestKind(ctx, "poll"), input.Config, spec)
+	standby, err := giteeTaskUsesStandby(ctx, input.Config)
+	if err != nil {
+		return nil, "", err
+	}
+	body, err := pollWithGiteeSlot(withProviderRequestKind(ctx, "poll"), input.Config, spec, standby)
 	if err != nil {
 		return nil, "", err
 	}

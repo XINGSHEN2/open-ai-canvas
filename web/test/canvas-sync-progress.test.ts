@@ -13,6 +13,7 @@ const dir = mkdtempSync(join(tmpdir(), "canvas-sync-progress-"));
 const root = new URL("../src/", import.meta.url);
 const stubPath = join(dir, "dependencies.ts");
 const paths: Record<string, string> = {
+    "@/lib/sha256": fileURLToPath(new URL("lib/sha256.ts", root)),
     "json-canonicalize": import.meta.resolve("json-canonicalize"),
     zustand: import.meta.resolve("zustand"),
     "@/services/api/resources": join(dir, "resources.ts"),

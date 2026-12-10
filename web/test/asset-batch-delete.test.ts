@@ -7,6 +7,7 @@ import { apiClient } from "@/services/api/request";
 import { deleteAssetsWithRemoteSync, initializeRemoteUserDataSession, loadAssetLibraryPage, loadAssetsForUse, resetRemoteUserDataSync, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { flushAssetStorePersistence, useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { appQueryClient } from "@/lib/query-client";
+import { useCanvasStore, flushCanvasStorePersistence } from "@/stores/canvas/use-canvas-store";
 
 const originalAdapter = apiClient.defaults.adapter;
 let originalWindow: PropertyDescriptor | undefined;
@@ -39,6 +40,7 @@ const asset = (id: string): Asset =>
     }) as Asset;
 
 beforeEach(async () => {
+    resetRemoteUserDataSync();
     originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
     const storage = new Map<string, string>();
     const indexed = new Map<string, unknown>();
@@ -58,6 +60,8 @@ beforeEach(async () => {
             localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
         },
     });
+    useCanvasStore.setState({ projects: [] });
+    await flushCanvasStorePersistence();
     useAssetStore.setState({ assets: [] });
     await flushAssetStorePersistence();
     await initializeRemoteUserDataSession("batch-test-user");

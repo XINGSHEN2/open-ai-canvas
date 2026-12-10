@@ -8,6 +8,17 @@ import type { CreationConversation, CreationMessage, CreationShotRailEntry } fro
 type CreationRuntime = typeof import("./creation-runtime");
 type PersistedCreationTask = GenerationTask & { creationResultUrls?: string[]; creationResultStorageKeys?: string[]; creationError?: string };
 
+export function deliveredVideoKeys(task: GenerationTask): string[] {
+    if (task.type !== "canvas_video" || task.status !== "succeeded") return [];
+    return [...new Set((task.outputs || []).map(output => output.providerArtifactRef).filter((key): key is string => typeof key === "string" && /^resource:[^/\s?#]+$/.test(key)))];
+}
+
+export function creationMediaDisplayMessage(item: CreationMessage): CreationMessage {
+    // 素材库索引可以稍后完成；已经拿到服务器视频资源的卡片不应再遮住播放器。
+    return item.role === "assistant" && item.mode === "video" && item.status === "pending" && item.resultStorageKeys?.some(key => /^resource:[^/\s?#]+$/.test(key))
+        ? { ...item, status: "done", content: "视频已生成" } : item;
+}
+
 export function newConversation(): CreationConversation {
     return { id: createClientId(), title: "新创作", updatedAt: new Date().toISOString(), messages: [] };
 }
@@ -79,6 +90,8 @@ export async function materializeCreationTaskResults(runtime: CreationRuntime, t
             const creationResultStorageKeys = runtime.generationTaskMaterializedStorageKeys(materialized);
             return creationResultUrls.length || creationResultStorageKeys.length ? { ...materialized, ...(creationResultUrls.length ? { creationResultUrls } : {}), ...(creationResultStorageKeys.length ? { creationResultStorageKeys } : {}) } : materialized;
         } catch (error) {
+            const keys = deliveredVideoKeys(task);
+            if (keys.length) return { ...task, creationResultStorageKeys: keys };
             return { ...task, creationError: error instanceof Error ? error.message : "生成结果资源化失败" };
         }
     }));

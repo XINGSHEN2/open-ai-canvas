@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -248,6 +249,8 @@ func (s *Service) storeTaskMediaFile(task *model.Task, index int, path, mimeType
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			return nil, err
 		}
+	} else if kind == "video" {
+		width, height, durationMs = probeVideoMetadata(path)
 	} else if kind == "audio" {
 		// Audio duration is the source of truth for per-second settlement. The
 		// media can still be saved when ffprobe is unavailable; settlement then
@@ -274,6 +277,7 @@ func (s *Service) storeTaskMediaFile(task *model.Task, index int, path, mimeType
 			return nil, errors.New("恢复文件与原始资源不一致")
 		}
 		resource.DurationMs = durationMs
+		resource.Width, resource.Height = width, height
 		resource.ETag, err = s.storeTaskMediaObject(resource, "generated."+extensionFromMimeType(mimeType), file)
 		if err == nil {
 			resource.Status, resource.Error, resource.UpdatedAt = model.ResourceStatusReady, "", time.Now()
@@ -299,7 +303,9 @@ func probeMediaDurationMs(path string) int64 {
 	if _, err := exec.LookPath("ffprobe"); err != nil {
 		return 0
 	}
-	output, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path).Output()
 	if err != nil {
 		return 0
 	}
@@ -308,6 +314,55 @@ func probeMediaDurationMs(path string) int64 {
 		return 0
 	}
 	return int64(math.Ceil(seconds * 1000))
+}
+
+func probeVideoMetadata(path string) (int, int, int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_streams", "-show_format", "-of", "json", path).Output()
+	if err != nil {
+		return 0, 0, 0
+	}
+	return parseVideoMetadata(output)
+}
+
+func parseVideoMetadata(output []byte) (int, int, int64) {
+	var metadata struct {
+		Streams []struct {
+			Width    int    `json:"width"`
+			Height   int    `json:"height"`
+			Duration string `json:"duration"`
+			Tags     struct {
+				Rotate string `json:"rotate"`
+			} `json:"tags"`
+			SideData []struct {
+				Rotation float64 `json:"rotation"`
+			} `json:"side_data_list"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if json.Unmarshal(output, &metadata) != nil || len(metadata.Streams) == 0 {
+		return 0, 0, 0
+	}
+	stream := metadata.Streams[0]
+	width, height := stream.Width, stream.Height
+	rotation, _ := strconv.ParseFloat(stream.Tags.Rotate, 64)
+	if len(stream.SideData) > 0 {
+		rotation = stream.SideData[0].Rotation
+	}
+	if math.Abs(math.Mod(rotation, 180)) == 90 {
+		width, height = height, width
+	}
+	seconds, err := strconv.ParseFloat(metadata.Format.Duration, 64)
+	if err != nil {
+		seconds, _ = strconv.ParseFloat(stream.Duration, 64)
+	}
+	if seconds <= 0 || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+		return width, height, 0
+	}
+	return width, height, int64(math.Ceil(seconds * 1000))
 }
 
 // Unlike ordinary uploads, generated output preserves an OSS failure for

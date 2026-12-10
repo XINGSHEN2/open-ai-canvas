@@ -5,6 +5,7 @@
 package app
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -82,6 +83,24 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	}
 	// Agent 看图以归属校验后的资源文件为准，不能让附带的内嵌内容替换真实图片。
 	if !policy.imageOnly && strings.HasPrefix(strings.TrimSpace(media.DataURL), "data:") {
+		if strings.HasPrefix(strings.ToLower(media.DataURL), "data:image/") {
+			header, encoded, ok := strings.Cut(media.DataURL, ",")
+			if ok && strings.HasSuffix(header, ";base64") {
+				data, err := base64.StdEncoding.DecodeString(encoded)
+				if err != nil {
+					return errors.New("参考图片内嵌数据无效")
+				}
+				normalized, err := normalizeMPOPrimary(data)
+				if err != nil {
+					return err
+				}
+				if len(normalized) != len(data) {
+					media.DataURL = dataURL("image/jpeg", normalized)
+					media.MimeType = "image/jpeg"
+					media.Bytes = int64(len(normalized))
+				}
+			}
+		}
 		return nil
 	}
 	resource, body, err := s.OpenResource(userID, resourceID)
@@ -108,6 +127,12 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 		return errors.New("看图资源内容为空")
 	}
 	mimeType := normalizedMediaMimeType(firstNonEmpty(media.MimeType, resource.MimeType), data)
+	if strings.HasPrefix(mimeType, "image/") {
+		data, err = normalizeMPOPrimary(data)
+		if err != nil {
+			return err
+		}
+	}
 	media.DataURL = dataURL(mimeType, data)
 	if policy.imageOnly {
 		media.URL = ""

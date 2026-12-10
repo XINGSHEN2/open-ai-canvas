@@ -65,6 +65,13 @@ func registerLocalGuestRoutes(r *gin.RouterGroup, svc *service.Service) {
 // Credentials, settings, custom upstreams, billing writes and administration stay protected.
 func LocalGuestBoundary(svc *service.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// Public account entry points validate credentials, registration policy
+		// and rate limits themselves. An old guest cookie must not block exit
+		// or conversion to a regular account after the client changes networks.
+		if localGuestPublicAccountRoute(c.Request.Method, c.Request.URL.Path) {
+			c.Next()
+			return
+		}
 		user, err := currentUser(c, svc)
 		if err != nil || !svc.IsLocalGuest(user) {
 			c.Next()
@@ -88,6 +95,21 @@ func LocalGuestBoundary(svc *service.Service) gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+func localGuestPublicAccountRoute(method, path string) bool {
+	if method == http.MethodGet {
+		return path == "/api/auth/settings"
+	}
+	if method != http.MethodPost {
+		return false
+	}
+	switch path {
+	case "/api/auth/login", "/api/auth/register", "/api/auth/logout":
+		return true
+	default:
+		return false
 	}
 }
 

@@ -20,7 +20,7 @@ function readCreateWorkspaceSource() {
 describe("creation library button", () => {
     test("keeps library selection in the reference area instead of the bottom dock", () => {
         const source = readCreateWorkspaceSource();
-        const dockStart = source.indexOf('<footer className="creation-chat-dock">');
+        const dockStart = source.indexOf('<footer className="creation-chat-dock');
         const dockEnd = source.indexOf("</footer>", dockStart);
 
         expect(dockStart).toBeGreaterThanOrEqual(0);

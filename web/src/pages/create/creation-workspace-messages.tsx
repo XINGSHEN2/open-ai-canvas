@@ -1,6 +1,7 @@
 // 创作页消息流：用户消息、媒体结果、生成中占位、引用素材与预览。
 
 import { conversationTimeFormatter, type CreationMessage } from "./creation-types";
+import { creationMediaDisplayMessage } from "./creation-conversations";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { Copy, Download, FileText, Film, Image as ImageIcon, Maximize2, Music2, Pencil, RefreshCw, Sparkles, UserRound, X } from "lucide-react";
 import { GenerationToolCard, type GenerationToolStatus } from "@/components/ai/generation-tool-card";
@@ -26,7 +27,7 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { AppModal } from "@/components/ui/product/app-modal";
 
 export function CreationMessageView({
-    item,
+    item: storedItem,
     shotNumber,
     onRetryFailure,
     onCreateVariant,
@@ -43,6 +44,7 @@ export function CreationMessageView({
     openingCanvas: boolean;
 }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
+    const item = creationMediaDisplayMessage(storedItem);
     if (item.role === "user") return <CreationUserMessage item={item} shotNumber={shotNumber} onEditUserMessage={onEditUserMessage} />;
     const mode = item.mode || "text";
     const stateLabel = item.status === "pending" ? "生成中" : item.status === "cancelled" ? "已停止" : item.status === "error" ? "生成失败" : "";

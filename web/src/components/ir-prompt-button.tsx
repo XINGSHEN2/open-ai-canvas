@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Input, Space, Typography } from "antd";
+import { Alert, App, Button, Input, Space, Typography } from "antd";
 import { AppDrawer } from "@/components/ui/product/app-drawer/app-drawer";
 import { createIRPrompt, queryIRPrompt, type IRPromptInput, type IRPromptJob } from "@/services/api/context-ir";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
@@ -12,6 +12,7 @@ type Props = { persistenceKey: string; prompt: string; fingerprint: string; disa
 
 /** Preview-only: applying never submits a video or changes generation settings. */
 export function IRPromptButton({ persistenceKey, prompt, fingerprint, disabled, prepare, onApply }: Props) {
+    const { modal } = App.useApp();
     const userId = useUserStore((state) => state.user?.id || "guest");
     const storage = useMemo(() => irDraftStorage(localForageStorageForScope(userId), `ir-draft:${userId}:${persistenceKey}`), [userId, persistenceKey]);
     const [open, setOpen] = useState(false);
@@ -74,6 +75,20 @@ export function IRPromptButton({ persistenceKey, prompt, fingerprint, disabled, 
         try {
             const input = { ...await prepare(), requestId: crypto.randomUUID() };
             if (abort.signal.aborted) return;
+            const images = input.assets.filter((asset) => asset.kind === "image").length;
+            if (images) {
+                const consent = await new Promise<boolean>((resolve) => {
+                    modal.confirm({
+                        title: "将参考图上传到 Uguu，用于提示词优化？",
+                        content: `本次 ${images} 张参考图会上传到第三方 Uguu 临时公网图床（约 3 小时），供 Gitee Qwen 读取。持有链接的人可能访问图片，请只使用有权公开中转的素材。视频和音频文件不会上传图床。取消不会发送优化请求。`,
+                        okText: "同意上传并优化", cancelText: "取消",
+                        onOk: () => { resolve(true); }, onCancel: () => { resolve(false); },
+                        afterClose: () => { resolve(false); },
+                    });
+                });
+                if (!consent || abort.signal.aborted) return;
+                input.uguuUploadConsent = true;
+            }
             const record: IRPromptDraft = { id: input.requestId, original: prompt, fingerprint, input, status: "submitting", draft: "" };
             await storage.write(record);
             submittedRecord = record;
@@ -100,7 +115,7 @@ export function IRPromptButton({ persistenceKey, prompt, fingerprint, disabled, 
         <AppDrawer title="提示词优化" open={open} onClose={() => setOpen(false)} size={640}>
             <div data-canvas-no-zoom data-canvas-wheel-scroll className="flex flex-col gap-4">
                 <details open={!hasRequested}><summary>{hasRequested ? "本次请求的原始需求" : "当前视频需求"}</summary><Typography.Paragraph style={{ whiteSpace: "pre-wrap" }}>{displayIRPrompt(hasRequested ? original : prompt, input?.assets) || "请先在视频提示词输入框中填写需求。"}</Typography.Paragraph></details>
-                <Typography.Text type="secondary">发送时使用当前视频提示词、参考素材和生成设置。打开此面板不会发送请求。</Typography.Text>
+                <Typography.Text type="secondary">优化会将需求和素材分析文本发给 Gitee DeepSeek。参考图另行确认后才上传；打开面板不会发送请求。</Typography.Text>
                 <Button type={draft ? "default" : "primary"} loading={busy} disabled={!ready || busy || pending || disabled || !prompt.trim()} onClick={() => void start()}>{hasRequested ? "重新优化提示词" : "开始优化提示词"}</Button>
                 {pending && !busy ? <Button onClick={() => { if (!saved || lock.current) return; lock.current = true; setError(""); const abort = new AbortController(); controller.current = abort; void watch(saved, abort); }}>继续查询原任务（不重复生成）</Button> : null}
                 {busy ? <Alert type="info" showIcon title="正在分析素材并编写提示词…" description="关闭面板、切换镜头或刷新后，可回到同一入口继续查询。请勿重复提交。" /> : null}

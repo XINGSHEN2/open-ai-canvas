@@ -26,12 +26,13 @@ type IRAsset struct {
 	Label      string `json:"label"`
 }
 type IRPromptRequest struct {
-	RequestID  string    `json:"requestId,omitempty"`
-	Prompt     string    `json:"prompt"`
-	Assets     []IRAsset `json:"assets"`
-	Seconds    int       `json:"seconds"`
-	Ratio      string    `json:"ratio"`
-	Resolution string    `json:"resolution"`
+	RequestID         string    `json:"requestId,omitempty"`
+	Prompt            string    `json:"prompt"`
+	Assets            []IRAsset `json:"assets"`
+	Seconds           int       `json:"seconds"`
+	Ratio             string    `json:"ratio"`
+	Resolution        string    `json:"resolution"`
+	UguuUploadConsent bool      `json:"uguuUploadConsent,omitempty"`
 }
 type IRPromptJob struct {
 	RequestHash string     `json:"requestHash,omitempty"`
@@ -79,6 +80,9 @@ func validateIRRequest(req IRPromptRequest) error {
 	}
 	if counts["image"] > 8 || counts["video"] > 3 || counts["audio"] > 3 {
 		return BadAuthRequest("IR 最多支持 8 张图片、3 个视频和 3 个音频")
+	}
+	if counts["image"] > 0 && !req.UguuUploadConsent {
+		return BadAuthRequest("请先确认同意本次参考图片上传到 Uguu 公网临时图床")
 	}
 	return nil
 }
@@ -139,7 +143,8 @@ func (s *Service) CreateIRPrompt(userID string, req IRPromptRequest) (*IRPromptJ
 	}
 	body, err := json.Marshal(map[string]any{"input_type": "assets", "source": map[string]any{
 		"schema_version": "context_request.v1", "user_request": req.Prompt, "assets": refs,
-		"task": map[string]any{"type": task, "duration_seconds": req.Seconds, "aspect_ratio": req.Ratio},
+		"perception_provider": map[string]any{"options": map[string]any{"uguu_upload_consent": req.UguuUploadConsent}},
+		"task":                map[string]any{"type": task, "duration_seconds": req.Seconds, "aspect_ratio": req.Ratio},
 	}})
 	if err != nil {
 		return nil, err
@@ -212,7 +217,12 @@ func callIRPrompt(ctx context.Context, endpoint string, body []byte) (string, er
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	response, err := outbound.OutboundHTTPClient(30 * time.Minute).Do(req)
+	if token := strings.TrimSpace(os.Getenv("CANVAS_CONTEXT_IR_SERVICE_TOKEN")); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	client := *outbound.OutboundHTTPClient(30 * time.Minute)
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	response, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

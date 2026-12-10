@@ -41,7 +41,7 @@ import {
 } from "@/services/api/projects";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import { skillRuntime } from "@/services/skill-runtime";
-import { configuredModelMatchesCapability, modelDisplayName, modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { configuredModelMatchesCapability, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { SkillRuntimePicker, useSkillRuntimeCatalog } from "@/components/skills/skill-runtime-picker";
 
@@ -142,7 +142,10 @@ export default function WorkflowProductionWorkbench(props: Props) {
     const generationSeconds = String(Math.max(1, Math.round(currentDurationSeconds)));
     const generationReferenceAudios = generationCapability === "video" ? shotAssetReferenceContext.referenceAudios : [];
     const generationReferenceVideos = generationCapability === "video" ? shotAssetReferenceContext.referenceVideos : [];
-    const videoEditOperation = generationCapability === "video" && (shotAssetReferenceContext.referenceImages.length || generationReferenceVideos.length || generationReferenceAudios.length) ? "reference_to_video" : undefined;
+    const selectedVideoProfile = modelCapabilityConfigFor(effectiveConfig, selectedModel).video;
+    const videoEditOperation = generationCapability !== "video" ? undefined
+        : resolveModelRequestConfig(effectiveConfig, selectedModel).interfaceType === "gitee-h3-video" ? selectedVideoProfile?.defaultOperation
+        : (shotAssetReferenceContext.referenceImages.length || generationReferenceVideos.length || generationReferenceAudios.length) ? "reference_to_video" : undefined;
     const modelRequirements = useMemo<ModelRequirements>(() => ({
         capability: generationCapability,
         input: { textCount: 1, imageCount: shotAssetReferenceContext.referenceImages.length, videoCount: generationReferenceVideos.length, audioCount: generationReferenceAudios.length, characterCount: 0 },
@@ -192,7 +195,8 @@ export default function WorkflowProductionWorkbench(props: Props) {
     const formattedGenerationCredits = generationCredits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     const modelSummary = routedModel ? modelDisplayName(effectiveConfig, routedModel) : "未选择模型";
     const durationSummary = `${Number(watchedDuration || Math.max(0.5, (selectedShot?.durationMs || 3000) / 1000))}s`;
-    const resolutionSummary = generationCapability === "video" ? formatVideoResolutionLabel(resolution) : imageQuality.toUpperCase();
+    const fixedGiteeResolution = generationCapability === "video" && resolveModelRequestConfig(generationConfig, routedModel).interfaceType === "gitee-h3-video";
+    const resolutionSummary = generationCapability === "video" ? (fixedGiteeResolution ? "768P（固定）" : formatVideoResolutionLabel(resolution)) : imageQuality.toUpperCase();
 
     useEffect(() => {
         selectedModelRef.current = initialModel;
@@ -507,6 +511,7 @@ export default function WorkflowProductionWorkbench(props: Props) {
                                             config={generationConfig}
                                             value={selectedModel}
                                             capability={generationCapability}
+                                            allowIncompleteInput={generationCapability === "video"}
                                             requirements={modelRequirements}
                                             onChange={changeGenerationModel}
                                             fullWidth
@@ -524,7 +529,7 @@ export default function WorkflowProductionWorkbench(props: Props) {
                                         </Form.Item>
                                         {generationCapability === "video" ? <Form.Item label="画幅"><Select value={aspectRatio} onChange={setAspectRatio} options={(videoProfile?.ratios || []).map((value) => ({value, label:value}))} /></Form.Item> : null}
                                         {generationCapability === "video" ? (
-                                            <Form.Item label="分辨率"><Select value={resolution} onChange={setResolution} options={(videoProfile?.resolutions || []).map((value) => ({ value, label: formatVideoResolutionLabel(value) }))} /></Form.Item>
+                                            <Form.Item label="分辨率"><Select disabled={fixedGiteeResolution} value={fixedGiteeResolution ? "768" : resolution} onChange={setResolution} options={fixedGiteeResolution ? [{ value: "768", label: "768P（固定）" }] : (videoProfile?.resolutions || []).map((value) => ({ value, label: formatVideoResolutionLabel(value) }))} /></Form.Item>
                                         ) : imageProfile?.quality.supported && !imageResolutionUsesQuality(imageProfile) ? (
                                             <Form.Item label="生成画质"><Select value={imageQuality} onChange={setImageQuality} options={imageProfile.quality.values.map((value) => ({ value, label: imageQualityLabel(value) }))} /></Form.Item>
                                         ) : <div />}

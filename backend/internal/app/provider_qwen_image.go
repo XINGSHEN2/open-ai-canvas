@@ -17,7 +17,8 @@ import (
 )
 
 func isLocalQwenImageConfig(config providerConfig) bool {
-	return strings.TrimSpace(config.InterfaceType) == string(model.ChannelInterfaceOpenAIImage) && strings.TrimSpace(config.Model) == "qwen-image-2.1"
+	key := strings.TrimSpace(config.Model)
+	return strings.TrimSpace(config.InterfaceType) == string(model.ChannelInterfaceOpenAIImage) && (key == "qwen-image-2.1" || key == "minimax-h3-image")
 }
 
 const qwenImageTaskMaxAge = time.Hour

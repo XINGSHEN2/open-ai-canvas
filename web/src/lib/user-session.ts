@@ -199,7 +199,8 @@ export function systemChannelModelChannels(channels: PublicChannelCatalog[]): Mo
             scope: "system" as const,
             enabled: true,
             models: availableModels.map((m) => m.modelKey),
-            modelAliases: {},
+            modelAliases: availableModels.some((m) => m.modelKey === "minimax-h3-image")
+                ? { "qwen-image-2.1": "minimax-h3-image" } : undefined,
             modelCosts: availableModels.map((model) => {
                 // 标量价格仅用于旧配置兼容；创作端按完整 SKU 档位展示和匹配价格。
                 const firstTier = model.priceTiers?.[0];

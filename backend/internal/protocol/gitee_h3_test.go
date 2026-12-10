@@ -2,9 +2,51 @@ package protocol
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 )
+
+func TestGiteeH3DurationAndAspectRatio(t *testing.T) {
+	raw, err := os.ReadFile("../../../deploy/gitee-h3/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapters, err := LoadInstalledProviders(raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"text_to_video", "image_to_video", "reference_to_video"} {
+		for _, seconds := range []int{4, 5, 6, 10, 15, 16} {
+			for _, ratio := range []string{"16:9", "9:16", "1:1"} {
+				t.Run(fmt.Sprintf("%s/%d/%s", op, seconds, ratio), func(t *testing.T) {
+					r := GenerationRequest{Model: "MiniMax-H3", Prompt: "test", Operation: op, Duration: seconds, AspectRatio: ratio}
+					if op == "reference_to_video" {
+						r.Images = []MediaReference{{URL: "https://example.com/reference.png"}}
+					}
+					if op == "image_to_video" {
+						r.Images = []MediaReference{{URL: "https://example.com/first.png", Role: "first_frame"}, {URL: "https://example.com/last.png", Role: "last_frame"}}
+					}
+					spec, err := adapters[0].BuildCreate(context.Background(), RequestContext{Request: r})
+					valid := seconds >= 5 && seconds <= 15 && ratio != "1:1"
+					if !valid {
+						if err == nil {
+							t.Fatal("invalid parameters accepted")
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					body := manifestTestBody(t, spec)
+					if body["duration_seconds"] != float64(seconds) || body["aspect_ratio"] != ratio {
+						t.Fatalf("parameters changed: %#v", body)
+					}
+				})
+			}
+		}
+	}
+}
 
 func TestGiteeH3Contract(t *testing.T) {
 	raw, err := os.ReadFile("../../../deploy/gitee-h3/manifest.json")

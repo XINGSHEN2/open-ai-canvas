@@ -29,6 +29,10 @@ func TestContextIRValidation(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		valid.Assets = append(valid.Assets, IRAsset{ResourceID: "image", Kind: "image"})
 	}
+	if err := validateIRRequest(valid); err == nil {
+		t.Fatal("private images require per-request public upload consent")
+	}
+	valid.UguuUploadConsent = true
 	if err := validateIRRequest(valid); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +74,7 @@ func TestContextIRResultAndIsolation(t *testing.T) {
 
 func TestContextIRUpstreamResponse(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	t.Setenv("CANVAS_CONTEXT_IR_SERVICE_TOKEN", "only-a-test-token")
 	for _, tc := range []struct {
 		body string
 		ok   bool
@@ -79,6 +84,9 @@ func TestContextIRUpstreamResponse(t *testing.T) {
 		{`{"ok":true,"result":{"h3_prompt":""}}`, false},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer only-a-test-token" {
+				t.Error("missing IR service credential")
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(tc.body))
 		}))

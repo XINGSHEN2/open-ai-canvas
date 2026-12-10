@@ -10,6 +10,8 @@
 `CANVAS_PUBLIC_BASE_URL` 必须能被 IR 和感知服务访问，用于既有资源签名链接，不要求公网暴露。
 IR 保留自身的模型供应商与密钥配置，网站不新增供应商 Key 管理。
 
+提示词专用部署另设 `CANVAS_CONTEXT_IR_SERVICE_TOKEN` 与 IR 的 `CONTEXT_IR_SERVICE_TOKEN` 配对；这是内网服务凭据，不是 Gitee Key。请求不得跟随重定向。含参考图的每次新请求都必须由用户确认 `uguuUploadConsent: true`，再转发给 IR。图床仅接收图片，不接收原文件名、网站签名或模型 Key；音视频文件不上传。只有优化文本返回，不触发视频生成。
+
 ## 接口
 
 - `POST /api/context-ir/jobs`：需登录，JSON 字段 `prompt`、`assets`、`seconds`、`ratio`、`resolution`，以及可选 UUID `requestId`。同用户、同 ID、同输入返回原任务；同 ID 输入不一致返回 400，不重复调用 IR。

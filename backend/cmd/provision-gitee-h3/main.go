@@ -86,7 +86,7 @@ func main() {
 		case "text_to_video":
 			item.ModelKey = "minimax-h3-gitee-t2va"
 			item.DisplayName = "MiniMax-H3（Gitee · 文生视频）"
-			item.Description = "只发送文本提示词，不上传素材。固定 6 秒、16:9、20 步；上游账号承担调用费用。"
+			item.Description = "只发送文本提示词，不上传素材。可选 5–15 秒、横屏 16:9 或竖屏 9:16，固定 20 步；上游账号承担调用费用。"
 			video.References.MinImages = 0
 			video.References.MaxImages = 0
 			video.References.MaxVideos = 0
@@ -94,7 +94,7 @@ func main() {
 		case "image_to_video":
 			item.ModelKey = "minimax-h3-gitee-fl2va"
 			item.DisplayName = "MiniMax-H3（Gitee · 首尾帧生视频）"
-			item.Description = "需要两张图片：第 1 张首帧、第 2 张尾帧；画布显式首尾帧优先。图片经 Litterbox 公网中转 12 小时，提交前确认。"
+			item.Description = "需要两张图片：第 1 张首帧、第 2 张尾帧；画布显式首尾帧优先。图片经 Uguu 公网中转 3 小时，提交前确认。"
 			video.References.MinImages = 2
 			video.References.MaxImages = 2
 			video.References.MaxVideos = 0

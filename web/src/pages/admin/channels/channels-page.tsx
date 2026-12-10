@@ -56,6 +56,8 @@ export default function ChannelsPage() {
     const [loadError, setLoadError] = useState("");
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [editingChannel, setEditingChannel] = useState<ModelChannel | null>(null);
+    const giteeH3Keys = editingChannel?.baseUrl.replace(/\/$/, "") === "https://ai.gitee.com"
+        && (editingChannel.modelCosts?.some((item) => item.protocol === "gitee-h3-video") || editingChannel.models.some((key) => key === "minimax-h3-gitee"));
     const [saving, setSaving] = useState(false);
     const [duplicatingChannelId, setDuplicatingChannelId] = useState<string | null>(null);
     const [wizardOpen, setWizardOpen] = useState(false);
@@ -386,14 +388,14 @@ export default function ChannelsPage() {
                     </Form.Item>
                     <Form.Item
                         name="apiKey"
-                        label={editingChannel ? `API Key / Access Key（${configuredSecretText}）` : "API Key / Access Key"}
+                        label={giteeH3Keys ? "主 API Key" : editingChannel ? `API Key / Access Key（${configuredSecretText}）` : "API Key / Access Key"}
                         rules={editingChannel ? [] : [{ required: true, message: "请填写 API Key 或 Access Key" }]}
-                        extra="OpenAI 兼容协议填写 API Key；即梦官方协议填写 IAM Access Key。"
+                        extra={giteeH3Keys ? "每个新任务先用主 Key；留空保留现有凭据。" : "OpenAI 兼容协议填写 API Key；即梦官方协议填写 IAM Access Key。"}
                     >
                         <Input.Password autoComplete="new-password" placeholder={editingChannel ? "留空保留原凭证" : "API Key 或 Access Key"} />
                     </Form.Item>
-                    <Form.Item name="secretKey" label={editingChannel ? `Secret Key（${channelSecretText(editingChannel)}）` : "Secret Key（可选）"} extra="仅即梦官方等 AK/SK 签名协议需要；其他渠道留空。">
-                        <Input.Password autoComplete="new-password" placeholder={editingChannel ? "留空保留原 Secret Key" : "IAM Secret Key"} />
+                    <Form.Item name="secretKey" label={giteeH3Keys ? `备用 API Key（${editingChannel?.hasSecretKey ? "已配置" : "未配置"}）` : editingChannel ? `Secret Key（${channelSecretText(editingChannel)}）` : "Secret Key（可选）"} extra={giteeH3Keys ? "仅在创建时主 Key 明确返回 401 或 402 且无任务号时切换一次。超时、限流不重发。运行中的任务结束前，请勿更换它使用的 Key。" : "仅即梦官方等 AK/SK 签名协议需要；其他渠道留空。"}>
+                        <Input.Password autoComplete="new-password" placeholder={giteeH3Keys ? "填写另一把 Gitee API Key；留空保留原配置" : editingChannel ? "留空保留原 Secret Key" : "IAM Secret Key"} />
                     </Form.Item>
                     <div className="mb-6">
                         <Form.Item name="headers" noStyle>

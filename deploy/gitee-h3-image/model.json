@@ -1,0 +1,31 @@
+{
+  "modelKey": "minimax-h3-image-gitee",
+  "providerModelKey": "minimax-h3-image",
+  "displayName": "MiniMax H3-Image（Gitee 云端）",
+  "description": "Gitee 付费云端模型。无图时文生图，添加一至两张参考图时直接发送给 Gitee 编辑，不上传到第三方临时图床。",
+  "capability": "image",
+  "protocol": "gitee-h3-image",
+  "billingMode": "fixed_request",
+  "priceConfigured": true,
+  "unitPriceMicrocredits": 0,
+  "enabled": true,
+  "capabilityConfig": {
+    "version": 1,
+    "image": {
+      "references": {"promptMaxChars":2000,"maxImages":2,"maxImageBytes":33554432,"maskSupported":false},
+      "size": {
+        "parameter":"size","values":["1024x1024","2048x2048"],"default":"1024x1024","allowCustom":false,
+        "presets":[
+          {"tier":"1k","ratio":"1:1","size":"1024x1024","width":1024,"height":1024},
+          {"tier":"2k","ratio":"1:1","size":"2048x2048","width":2048,"height":2048}
+        ],
+        "defaultTier":"1k"
+      },
+      "resolution":{"supported":true,"values":["1k","2k"],"default":"1k"},
+      "quality":{"supported":false,"values":[],"default":"auto"},
+      "transparentBackground":{"supported":false,"default":false},
+      "responseFormat":{"supported":false},"outputFormat":{"supported":false},
+      "maxOutputs":1
+    }
+  }
+}

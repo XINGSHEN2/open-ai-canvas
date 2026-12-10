@@ -36,7 +36,7 @@ describe("ImageSettingsPanel with km-kemei-seedream", () => {
     test("Pro/Flash 只显示 1K / 1.5K / 2K，不显示 4K，且分辨率分段只有一处", () => {
         for (const model of ["doubao-seedream-5-0-pro-260628", "doubao-seedream-5-0-flash-260915"]) {
             const html = renderToStaticMarkup(<ImageSettingsPanel config={seedreamConfig(model)} onConfigChange={() => {}} theme={canvasThemes.dark} />);
-            expect((html.match(/分辨率/g) || []).length).toBe(1);
+            expect((html.match(/尺寸档位/g) || []).length).toBe(1);
             expect(html).toContain("1K");
             expect(html).toContain("1.5K");
             expect(html).toContain("2K");

@@ -452,6 +452,7 @@ export function CanvasNodePromptPanel({ projectId, node, isRunning, onPromptChan
                         value={config.model}
                         onChange={(model) => onConfigChange(node.id, mode === "image" ? { model, ...defaultImageParamsForModel(config, model) } : { model })}
                         capability={mode}
+                        allowIncompleteInput={mode === "video"}
                         requirements={resolvedRequirements}
                         onMissingConfig={() => navigateToSettings({ continueCreation: true })}
                         showSelectedPrice={false}

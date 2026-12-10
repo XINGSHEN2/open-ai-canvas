@@ -8,16 +8,16 @@
   "profiles": [
     {
       "channel": {
-        "name": "本地 Qwen Image 2.1",
-        "baseUrl": "http://10.42.1.1:9008/v1",
+        "name": "本地 MiniMax H3-Image",
+        "baseUrl": "http://10.42.1.1:9007/v1",
         "apiKey": "local-no-auth",
         "concurrencyLimit": 1,
         "enabled": true
       },
       "model": {
-        "modelKey": "qwen-image-2.1",
-        "providerModelKey": "qwen-image-2.1",
-        "displayName": "Qwen Image 2.1（本地）",
+        "modelKey": "minimax-h3-image",
+        "providerModelKey": "minimax-h3-image",
+        "displayName": "MiniMax H3-Image（本地）",
         "capability": "image",
         "protocol": "openai-image",
         "billingMode": "fixed_request",
@@ -28,7 +28,7 @@
           "image": {
             "references": {
               "promptMaxChars": 32000,
-              "maxImages": 10,
+              "maxImages": 8,
               "maxImageBytes": 33554432,
               "maskSupported": false
             },
