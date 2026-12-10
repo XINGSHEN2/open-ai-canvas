@@ -11,23 +11,23 @@ import (
 	"yingce/backend/internal/model"
 )
 
-type litterboxTestTransport func(*http.Request) (*http.Response, error)
+type uguuTestTransport func(*http.Request) (*http.Response, error)
 
-func (f litterboxTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (f uguuTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestLitterboxUploadContract(t *testing.T) {
-	client := &http.Client{Transport: litterboxTestTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != litterboxEndpoint || r.Header.Get("Authorization") != "" {
+func TestUguuUploadContract(t *testing.T) {
+	client := &http.Client{Transport: uguuTestTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != uguuEndpoint || r.Header.Get("Authorization") != "" {
 			t.Fatal("unexpected endpoint or credential leak")
 		}
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			t.Fatal(err)
 		}
 		defer r.MultipartForm.RemoveAll()
-		if r.FormValue("time") != "12h" || r.FormValue("reqtype") != "fileupload" {
-			t.Fatal("incorrect retention")
+		if r.FormValue("time") != "" || r.FormValue("reqtype") != "" {
+			t.Fatal("legacy fields sent")
 		}
-		file, header, err := r.FormFile("fileToUpload")
+		file, header, err := r.FormFile("files[]")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,23 +36,59 @@ func TestLitterboxUploadContract(t *testing.T) {
 		if string(body) != "image-data" || header.Filename != "reference.png" {
 			t.Fatal("incorrect file")
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("https://litter.catbox.moe/example.png\n"))}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"success":true,"files":[{"url":"https://h.uguu.se/example.png"}]}`))}, nil
 	})}
-	link, err := uploadLitterbox(context.Background(), client, []byte("image-data"), "image/png")
-	if err != nil || link != "https://litter.catbox.moe/example.png" {
+	link, err := uploadUguu(context.Background(), client, []byte("image-data"), "image/png")
+	if err != nil || link != "https://h.uguu.se/example.png" {
 		t.Fatalf("%s %v", link, err)
 	}
 }
 
-func TestLitterboxRejectsInvalidResponse(t *testing.T) {
-	for _, raw := range []string{"http://litter.catbox.moe/x.png", "https://evil.example/x.png", "https://litter.catbox.moe@evil.example/x.png", "error uploading", "https://litter.catbox.moe/x.png?token=secret"} {
+func TestUguuMOVUploadContract(t *testing.T) {
+	client := &http.Client{Transport: uguuTestTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != uguuEndpoint || r.Header.Get("Authorization") != "" { t.Fatal("unexpected endpoint or credentials") }
+		if err := r.ParseMultipartForm(1 << 20); err != nil { t.Fatal(err) }
+		defer r.MultipartForm.RemoveAll()
+		file, header, err := r.FormFile("files[]")
+		if err != nil { t.Fatal(err) }
+		defer file.Close()
+		body, _ := io.ReadAll(file)
+		if header.Filename != "reference.mov" || string(body) != "mov-data" { t.Fatal("MOV renamed or modified") }
+		return &http.Response{StatusCode:200, Body:io.NopCloser(strings.NewReader(`{"success":true,"files":[{"url":"https://h.uguu.se/reference.mov"}]}`))}, nil
+	})}
+	link, err := uploadUguu(context.Background(), client, []byte("mov-data"), "video/quicktime")
+	if err != nil || link != "https://h.uguu.se/reference.mov" { t.Fatalf("%s %v",link,err) }
+}
+
+func TestUguuUnsupportedFormatDoesNotUpload(t *testing.T) {
+	client := &http.Client{Transport: uguuTestTransport(func(*http.Request) (*http.Response,error) { t.Fatal("unsupported format uploaded"); return nil,nil })}
+	if _,err := uploadUguu(context.Background(),client,[]byte("avi"),"video/x-msvideo"); err == nil { t.Fatal("unsupported format accepted") }
+}
+
+func TestUguuRejectsInvalidResponse(t *testing.T) {
+	for _, raw := range []string{"http://h.uguu.se/x.png", "https://evil.example/x.png", "https://h.uguu.se@evil.example/x.png", "error uploading", "https://h.uguu.se/x.png?token=secret", "https://n.uguu.se.evil.example/x.png", "https://eviluguu.se/x.png", "https://n.uguu.se:8443/x.png", "https://n.uguu.se/x.png#fragment", "https://n.uguu.se/x.mov"} {
 		t.Run(raw, func(t *testing.T) {
-			client := &http.Client{Transport: litterboxTestTransport(func(*http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw))}, nil
+			client := &http.Client{Transport: uguuTestTransport(func(*http.Request) (*http.Response, error) {
+				body, _ := json.Marshal(map[string]any{"success":true,"files":[]map[string]string{{"url":raw}}})
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
 			})}
-			if _, err := uploadLitterbox(context.Background(), client, []byte("x"), "image/png"); err == nil {
+			if _, err := uploadUguu(context.Background(), client, []byte("x"), "image/png"); err == nil {
 				t.Fatal("accepted invalid response")
 			}
+		})
+	}
+}
+
+func TestUguuReturnedFileHosts(t *testing.T) {
+	for _, host := range []string{"h.uguu.se", "n.uguu.se"} {
+		t.Run(host, func(t *testing.T) {
+			link := "https://" + host + "/reference.png"
+			client := &http.Client{Transport: uguuTestTransport(func(*http.Request) (*http.Response, error) {
+				body, _ := json.Marshal(map[string]any{"success":true,"files":[]map[string]string{{"url":link}}})
+				return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(string(body)))},nil
+			})}
+			got, err := uploadUguu(context.Background(), client, []byte("png"), "image/png")
+			if err != nil || got != link { t.Fatalf("%s: %v", got,err) }
 		})
 	}
 }

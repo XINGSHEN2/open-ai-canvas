@@ -69,7 +69,7 @@ const defaultDependencies: GenerationTaskDependencies = {
 };
 
 type PreparedGenerationReferences = {
-    litterboxUploadConsent?: boolean;
+    mediaRelay?: boolean;
     referenceImages: Awaited<ReturnType<typeof prepareBackendImageReference>>[];
     referenceVideos: Awaited<ReturnType<typeof prepareBackendMediaReference>>[];
     referenceAudios: Awaited<ReturnType<typeof prepareBackendMediaReference>>[];
@@ -248,7 +248,7 @@ async function prepareGenerationReferences({
     referenceAudios = [],
     mask,
 }: Pick<BackendGenerationTaskOptions, "config" | "mode" | "referenceImages" | "referenceVideos" | "referenceAudios" | "mask">): Promise<PreparedGenerationReferences> {
-    const litterboxUploadConsent = mode === "video" && referenceImages.length + referenceVideos.length + referenceAudios.length > 0 && resolveModelRequestConfig(config, config.model).interfaceType === "gitee-h3-video"
+    const mediaRelay = mode === "video" && referenceImages.length + referenceVideos.length + referenceAudios.length > 0 && resolveModelRequestConfig(config, config.model).interfaceType === "gitee-h3-video"
         ? await requestGiteeMediaConsent() : undefined;
     // asset:// 仅视频生成可用；Agent Plan Seedream 与 Seedance 共用 /api/plan/v3，不能按 BaseURL 误判。
     const preferArkAssetUrl = mode === "video" && usesArkVideoAssetReference(config);
@@ -256,7 +256,7 @@ async function prepareGenerationReferences({
     const preparedVideos = await Promise.all(referenceVideos.map(prepareBackendMediaReference));
     const preparedAudios = await Promise.all(referenceAudios.map(prepareBackendMediaReference));
     const preparedMask = mask ? await prepareBackendImageReference(mask, false) : undefined;
-    return { referenceImages: preparedImages, referenceVideos: preparedVideos, referenceAudios: preparedAudios, mask: preparedMask, litterboxUploadConsent };
+    return { referenceImages: preparedImages, referenceVideos: preparedVideos, referenceAudios: preparedAudios, mask: preparedMask, mediaRelay };
 }
 
 // 与后端 isArkPrivateAssetVideoConfig 对齐：方舟视频渠道允许参考图直接 asset:// 引用，
@@ -328,7 +328,7 @@ function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepa
             metadata: generationMetadata(config, {
                 ...metadata,
                 ...(gitee ? { videoEditOperation: videoOperation } : {}),
-                ...(prepared.litterboxUploadConsent ? { litterboxUploadConsent: true } : {}),
+                ...(prepared.mediaRelay ? { mediaRelay: "auto", relayUploadConsent: true } : {}),
                 ...(options.clientOperationId ? { clientOperationId: options.clientOperationId } : {}),
                 ...(options.retryOf ? { retryOf: options.retryOf } : {}),
                 ...(options.attemptGroupId ? { attemptGroupId: options.attemptGroupId } : {}),
